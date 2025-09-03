@@ -16,7 +16,8 @@
     "@solidjs/start": "^1.1.0",
     "lil-gui": "^0.20.0",
     "solid-js": "^1.9.5",
-    "vinxi": "^0.5.7"
+    "vinxi": "^0.5.7",
+    "wawa-lipsync": "^0.0.1"
   },
   "engines": {
     "node": ">=22"

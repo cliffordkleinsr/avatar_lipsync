@@ -34,23 +34,12 @@ function threeCanvas(canvas: HTMLCanvasElement) {
 	light.position.set(-1, 2, 4);
 	scene.add(light);
 
-	// geometry
-	// const geometry = new BoxGeometry(1, 1, 1);
-	// //     const material =  new MeshBasicMaterial({
-	// //       color: 'red',
-	// //   });
-	// const material = new MeshPhongMaterial({
-	// 	color: 0x44aa88,
-	// });
-	// const cube = new Mesh(geometry, material);
-
-	// scene.add(cube);
-
-	//
+	// responsive design
 	function resizeRendererToDisplaySize(renderer: WebGLRenderer) {
 		const canvas = renderer.domElement;
-		const width = canvas.clientWidth;
-		const height = canvas.clientHeight;
+		const pixelRatio = window.devicePixelRatio;
+		const width = Math.floor(canvas.clientWidth * pixelRatio);
+		const height = Math.floor(canvas.clientHeight * pixelRatio);
 		const needResize = canvas.width !== width || canvas.height !== height;
 		if (needResize) {
 			renderer.setSize(width, height, false);
@@ -62,7 +51,11 @@ function threeCanvas(canvas: HTMLCanvasElement) {
 		time *= 0.0001; // convert time to seconds
 
 		// handle resize
-		resizeRendererToDisplaySize(renderer);
+		if (resizeRendererToDisplaySize(renderer)) {
+			const canvas = renderer.domElement;
+			camera.aspect = canvas.clientWidth / canvas.clientHeight;
+			camera.updateProjectionMatrix();
+		}
 
 		// cube.rotation.x = time;
 		// cube.rotation.y = time;
@@ -77,6 +70,7 @@ function threeCanvas(canvas: HTMLCanvasElement) {
 	return {
 		scene,
 		camera,
+		renderer,
 	};
 }
 

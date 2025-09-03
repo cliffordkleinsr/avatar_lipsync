@@ -130,7 +130,7 @@ export function applyExpression(
 			if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
 
 			Object.entries(expression).forEach(([name, value]) => {
-				const idx = mesh.morphTargetDictionary![name];
+				const idx = mesh.morphTargetDictionary?.[name];
 				if (idx !== undefined) {
 					mesh.morphTargetInfluences![idx] = value;
 				}
@@ -259,11 +259,17 @@ export function _dumpObject(
 	return lines;
 }
 
+export type MorphGetter = ReturnType<typeof getMorphs>;
 export function getMorphs(
 	root: Object3D,
 	targetNames: string[],
-): { mesh: SkinnedMesh; indices: Record<string, number> } | null {
-	const faceMesh = root.getObjectByName("Wolf3D_Head") as SkinnedMesh;
+	node: string = "Wolf3D_Head",
+): {
+	mesh: SkinnedMesh;
+	indices: Record<string, number>;
+	set: (values: Record<string, number>) => void;
+} | null {
+	const faceMesh = root.getObjectByName(node) as SkinnedMesh;
 	if (!faceMesh?.morphTargetDictionary) return null;
 
 	const indices: Record<string, number> = {};
@@ -274,32 +280,34 @@ export function getMorphs(
 		}
 	}
 
-	return { mesh: faceMesh, indices };
+	// A helper to directly set influences
+	const set = (values: Record<string, number>) => {
+		if (!faceMesh.morphTargetInfluences) return;
+		for (const [name, value] of Object.entries(values)) {
+			const idx = indices[name];
+			if (idx !== undefined) {
+				faceMesh.morphTargetInfluences[idx] = value;
+			}
+		}
+	};
+	return { mesh: faceMesh, indices, set };
 }
 
 export function lerpMorphTarget(
 	mesh: SkinnedMesh,
-	index: number,
+	target: string,
 	value: number,
 	speed = 0.1,
-	setupMode = false,
-	set?: (v: Record<string, number>) => void,
 ) {
-	if (!mesh.morphTargetInfluences) return;
+	if (!mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
 
-	const current = mesh.morphTargetInfluences[index];
-	if (current === undefined) return;
+	const index = mesh.morphTargetDictionary[target];
+	if (index === undefined) return;
 
+	const current = mesh.morphTargetInfluences[index] ?? 0;
 	mesh.morphTargetInfluences[index] = MathUtils.lerp(current, value, speed);
-
-	if (!setupMode && set) {
-		try {
-			set({ [mesh.morphTargetDictionary![index]]: value });
-		} catch (e) {
-			console.error(e);
-		}
-	}
 }
+
 interface DumpNode {
 	name?: string;
 	type: string;

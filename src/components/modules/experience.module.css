@@ -1,0 +1,60 @@
+.container {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	max-width: 45ch;
+	/* border: 1px dashed red; */
+	margin: 0 auto;
+	position: fixed;
+	left: 10%;
+	bottom: 0;
+	div {
+		display: flex;
+		align-items: center;
+		/* gap: 2px; */
+	}
+
+	input[type="text"] {
+		padding: 10px 16px;
+		width: 100%;
+		opacity: 0.5;
+		backdrop-filter: blur(0.5rem);
+
+		&::placeholder {
+			color: oklch(0.28 0.03 257);
+			font-style: italic;
+		}
+
+		&:focus {
+			outline: solid 1px oklch(0.55 0.22 263);
+		}
+	}
+
+	button {
+		padding: 0.7rem 0.5rem;
+		border: 1px solid transparent;
+	}
+	button[type="submit"] {
+		background: oklch(0.55 0.22 263);
+		color: white;
+		border-bottom-right-radius: 0.5rem;
+		border-top-right-radius: 0.5rem;
+	}
+}
+
+@media (min-width: 450px) {
+	.container {
+		left: 38%;
+		bottom: 5%;
+		max-width: 65ch;
+
+		input[type="text"] {
+			padding: 16px 20px;
+			min-width: 50ch;
+		}
+		button[type="submit"] {
+			padding: 1rem 1.1rem;
+		}
+	}
+}

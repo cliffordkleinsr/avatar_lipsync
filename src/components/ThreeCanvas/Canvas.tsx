@@ -6,7 +6,7 @@ import {
 } from "solid-js";
 import threeCanvas from "./initThree";
 import styles from "../modules/canvas.module.css";
-import type { PerspectiveCamera, Scene } from "three";
+import type { PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import {
 	createStore,
 	produce,
@@ -18,6 +18,7 @@ import {
 type Instance = {
 	scene: Store<Scene | undefined>;
 	camera: Store<PerspectiveCamera | undefined>;
+	renderer: Store<WebGLRenderer | undefined>;
 };
 type SceneContextType = {
 	instance: Instance;
@@ -38,16 +39,18 @@ const Canvas: ParentComponent = (props) => {
 	const [instance, setInstance] = createStore<Instance>({
 		scene: undefined,
 		camera: undefined,
+		renderer: undefined,
 	});
 	// const [scene, setScene] = createSignal<Scene | undefined>(undefined);
 	// const [camera, setCamera] = createSignal<PerspectiveCamera | undefined>(undefined);
 	onMount(() => {
 		if (!canvasRef) return;
-		const { scene, camera } = threeCanvas(canvasRef);
+		const { scene, camera, renderer } = threeCanvas(canvasRef);
 		setInstance(
 			produce((v) => {
 				v.camera = camera;
 				v.scene = scene;
+				v.renderer = renderer;
 			}),
 		);
 		// setScene(scene);
