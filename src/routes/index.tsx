@@ -5,7 +5,7 @@ import Canvas from "~/components/ThreeCanvas/Canvas";
 export default function Home() {
 	return (
 		<main>
-			<Title>Hello World</Title>
+			<Title>Lipsync</Title>
 			<Canvas>
 				<Avatar />
 			</Canvas>

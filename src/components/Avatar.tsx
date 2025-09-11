@@ -30,6 +30,7 @@ import { useSubmission } from "@solidjs/router";
 let headMorphs: MorphGetter;
 let teethMorphs: MorphGetter;
 let blinkTargets: MorphGetter;
+
 const Avatar: Component = () => {
 	let mixer: AnimationMixer | undefined;
 	let root: Object3D | undefined;
@@ -37,12 +38,17 @@ const Avatar: Component = () => {
 	const [_play, setPlay] = createSignal(false);
 	let gui: typeof GUI.prototype | undefined;
 	let audio: typeof Audio.prototype | undefined;
-
+	let lipsyncManager: typeof Lipsync.prototype | undefined;
+	let isAudioInitialized = false;
 	// Store all actions by name
 	const actions: Record<string, AnimationAction> = {};
 	const [current, setCurrent] = createSignal<string>("idle");
 	const [blink, setBlink] = createSignal(false);
 
+	createEffect(() => {
+		// Only create the lipsync manager, don't connect audio yet
+		lipsyncManager = new Lipsync();
+	});
 	createEffect(() => {
 		// gui setup
 		gui = new GUI();
@@ -58,6 +64,11 @@ const Avatar: Component = () => {
 			setPlay(value);
 
 			if (value) {
+				if (!isAudioInitialized) {
+					audio = new Audio("/src/components/audio/brave_warrior.mp3");
+					lipsyncManager?.connectAudio(audio);
+					isAudioInitialized = true;
+				}
 				audio.play();
 
 				// 🔹 switch to speech animation when audio starts
@@ -114,8 +125,6 @@ const Avatar: Component = () => {
 		});
 	});
 	createEffect(() => {
-		audio = new Audio("/src/components/audio/brave_warrior.mp3");
-
 		const {
 			instance: { scene },
 		} = useScene();
@@ -139,9 +148,7 @@ const Avatar: Component = () => {
 				actions.idle.play(); // start idle by default
 			});
 
-			const lipsyncManager = new Lipsync();
-
-			lipsyncManager.connectAudio(audio);
+			lipsyncManager?.connectAudio(audio);
 
 			// load speech
 			loader.load("/speech.glb", (talkingGltf: GLTF) => {
@@ -186,15 +193,14 @@ const Avatar: Component = () => {
 			// cache once after model load
 			headMorphs = getMorphs(root, Object.values(VISEMES), "Wolf3D_Head");
 			teethMorphs = getMorphs(root, Object.values(VISEMES), "Wolf3D_Teeth");
-
 			// update loop
 			const clock = new Clock();
 			const update = () => {
 				const delta = clock.getDelta();
 				mixer?.update(delta);
 				// visemes
-				lipsyncManager.processAudio();
-				const viseme = lipsyncManager.viseme;
+				lipsyncManager?.processAudio();
+				const viseme = lipsyncManager?.viseme!;
 				updateViseme(viseme);
 				// blinking
 				updateBlink(blink());
@@ -236,12 +242,13 @@ const Avatar: Component = () => {
 			formRef?.reset();
 			aud = new Audio(submission.result);
 			let rafId: number;
-			const lipsyncManager = new Lipsync();
+			const lipsyncManager = new LipsyncWithWeights();
 			lipsyncManager.connectAudio(aud);
 			function update() {
 				lipsyncManager.processAudio();
-				const viseme = lipsyncManager.viseme;
-				updateViseme(viseme);
+				// const viseme = lipsyncManager.viseme;
+				const visemeWeights = lipsyncManager.lastScores;
+				updateVisemeN(visemeWeights, 0.9);
 				rafId = requestAnimationFrame(update);
 			}
 
@@ -285,14 +292,51 @@ const Avatar: Component = () => {
 
 export default Avatar;
 
+function updateVisemeN(
+	weights: Record<string, number>,
+	volume: number, // pass lipsyncManager.features?.volume here
+) {
+	if (!headMorphs || !teethMorphs) return;
+
+	const fastMorphs = [
+		"viseme_aa",
+		"viseme_E",
+		"viseme_I",
+		"viseme_O",
+		"viseme_U",
+	];
+
+	for (const [name, weight] of Object.entries(weights)) {
+		let targetValue = Math.max(0, Math.min(1, weight));
+
+		// Boost vowels with loudness
+		if (["viseme_aa", "viseme_O", "viseme_U"].includes(name)) {
+			targetValue *= 0.5 + volume * 0.5; // scale 0.5–1.0
+		}
+
+		// Silence idle motion (applies only if silence dominates)
+		if (weights.viseme_sil > 0.7 && name === "viseme_aa") {
+			const t = performance.now() * 0.002;
+			const subtleMotion = 0.05 + Math.sin(t) * 0.02; // tiny breathing motion
+			targetValue = Math.max(targetValue, subtleMotion);
+		}
+
+		// Different transition speeds for vowels vs consonants
+		const lerpSpeed = fastMorphs.includes(name) ? 0.09 : 0.15;
+
+		lerpMorphTarget(headMorphs.mesh, name, targetValue, lerpSpeed);
+		lerpMorphTarget(teethMorphs.mesh, name, targetValue, lerpSpeed);
+	}
+}
+
 function updateViseme(activeViseme: string) {
 	if (!headMorphs || !teethMorphs) return;
 
 	for (const name of Object.values(VISEMES)) {
 		const targetValue = name === activeViseme ? 1 : 0;
 
-		lerpMorphTarget(headMorphs.mesh, name, targetValue, 0.2);
-		lerpMorphTarget(teethMorphs.mesh, name, targetValue, 0.2);
+		lerpMorphTarget(headMorphs.mesh, name, targetValue, 0.15);
+		lerpMorphTarget(teethMorphs.mesh, name, targetValue, 0.15);
 	}
 }
 
@@ -301,5 +345,28 @@ function updateBlink(open: boolean) {
 	const targetValue = open ? 0 : 1; // 0 = eyes open, 1 = eyes closed
 	for (const name of Object.keys(blinkTargets.indices)) {
 		lerpMorphTarget(blinkTargets.mesh, name, targetValue, 0.2);
+	}
+}
+class LipsyncWithWeights extends Lipsync {
+	public lastScores: Record<VISEMES, number> = {} as any;
+
+	processAudio() {
+		this.features = this.extractFeatures();
+		if (!this.features) return;
+
+		const avg = this.getAveragedFeatures();
+		const dVolume = this.features.volume - avg.volume;
+		const dCentroid = this.features.centroid - avg.centroid;
+
+		const scores = this.computeVisemeScores(
+			this.features,
+			avg,
+			dVolume,
+			dCentroid,
+		);
+		this.lastScores = this.adjustScoresForConsistency(scores);
+
+		// keep the original behaviour too
+		this.detectState();
 	}
 }
